@@ -1,13 +1,14 @@
 import json
 import re
 from datetime import date, datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
 from curl_cffi import AsyncSession, CurlError
 
 from ..const import LOGGER
 from ..utils import RSAKey
-from .exceptions import KepcoAuthError, KepcoCustomerMismatchError
+from .exceptions import KepcoApiError, KepcoAuthError, KepcoCustomerMismatchError
 
 KST = timezone(timedelta(hours=9))
 
@@ -75,6 +76,29 @@ def mask_custno(custno, visible: int = 4) -> str:
     return "*" * (len(text) - visible) + text[-visible:]
 
 
+# KEPCO answers /intro.do with a 301 to this static notice page during
+# maintenance (observed: HTTP 200 text/html titled "서비스 점검 안내", no login form).
+_MAINTENANCE_PATH = "/html/target.html"
+_MAINTENANCE_TEXT = "서비스 점검"
+
+
+def _content_type(response) -> str:
+    headers = getattr(response, "headers", None)
+    value = headers.get("content-type", "") if headers is not None else ""
+    return value.split(";", 1)[0].strip() if isinstance(value, str) else ""
+
+
+def _is_maintenance_page(response) -> bool:
+    path = urlsplit(str(getattr(response, "url", ""))).path
+    if path.endswith(_MAINTENANCE_PATH):
+        return True
+    content_type = _content_type(response)
+    if content_type and "html" not in content_type:
+        return False
+    text = getattr(response, "text", "")
+    return isinstance(text, str) and _MAINTENANCE_TEXT in text[:4096]
+
+
 class KepcoApiClient:
     def __init__(self, session: AsyncSession):
         self._session = session
@@ -87,6 +111,8 @@ class KepcoApiClient:
     def set_customer(self, custno: str | None):
         """이 클라이언트가 조회할 고객번호(None이면 로그인 시 기본 고객번호)."""
         self._custno = str(custno) if custno else None
+        # True when the last login failure was an upstream outage, not credentials.
+        self.last_error_transient = False
 
     def set_credentials(self, username, password):
         self._username = username
@@ -97,6 +123,10 @@ class KepcoApiClient:
 
         result = await self._session.get(url=url)
         result.raise_for_status()
+        if _is_maintenance_page(result):
+            raise KepcoApiError(
+                "KEPCO service is under maintenance or temporarily unavailable"
+            )
         LOGGER.debug(f"Intro page response status: {result.status_code}")
         html_text = result.text
 
@@ -122,6 +152,7 @@ class KepcoApiClient:
     async def async_login(self, username, password):
         self.set_credentials(username, password)
         self.last_error = None
+        self.last_error_transient = False
         if not username or not password:
             self.last_error = "Username and password are required"
             return False
@@ -135,8 +166,14 @@ class KepcoApiClient:
             LOGGER.error(f"KEPCO Login failed: {e}")
             self.last_error = str(e)
             return False
+        except KepcoApiError as e:
+            self.last_error = str(e)
+            self.last_error_transient = True
+            LOGGER.warning("KEPCO login unavailable: %s", e)
+            return False
         except (CurlError, OSError) as err:
             self.last_error = f"KEPCO session request failed ({type(err).__name__})"
+            self.last_error_transient = True
             LOGGER.warning(self.last_error)
             return False
 
@@ -183,11 +220,18 @@ class KepcoApiClient:
                 if self._custno and not await self._select_customer(self._custno):
                     return False
                 return True
-            self.last_error = f"HTTP {response.status_code}: login rejected"
+            if response.status_code >= 500 or _is_maintenance_page(response):
+                self.last_error = (
+                    f"KEPCO service unavailable during login (HTTP {response.status_code})"
+                )
+                self.last_error_transient = True
+            else:
+                self.last_error = f"HTTP {response.status_code}: login rejected"
             LOGGER.warning("KEPCO %s", self.last_error)
             return False
         except (CurlError, OSError) as e:
             self.last_error = f"Login request failed ({type(e).__name__})"
+            self.last_error_transient = True
             LOGGER.warning("KEPCO %s", self.last_error)
             return False
 
@@ -229,8 +273,13 @@ class KepcoApiClient:
                     self._username, self._password
                 ):
                     continue
+                if self.last_error_transient:
+                    raise KepcoApiError(
+                        self.last_error or "KEPCO is temporarily unavailable"
+                    )
                 raise KepcoAuthError("KEPCO session expired; authentication failed")
-            response.raise_for_status()
+            if response.status_code >= 400:
+                raise KepcoApiError(f"KEPCO API returned HTTP {response.status_code}")
             self._customers = parse_customers(response.text)
             return self._customers
         return []
@@ -240,11 +289,16 @@ class KepcoApiClient:
 
         전환 상태가 서버 쪽에서 다른 항목/브라우저 때문에 바뀌었을 수 있으므로,
         다르면 다시 전환 후 재시도하고 그래도 다르면 데이터를 버린다.
+        점검 페이지/5xx/네트워크 오류는 일시적 KepcoApiError로 올린다.
         """
         relogged = False
         reselected = 0
         while True:
             response = await self._session.request(method, url, **kwargs)
+            if _is_maintenance_page(response):
+                raise KepcoApiError(
+                    "KEPCO service is under maintenance or temporarily unavailable"
+                )
             redirected_to_login = (
                 str(response.url).split("?", 1)[0].endswith(("/login", "/intro.do"))
             )
@@ -254,9 +308,22 @@ class KepcoApiClient:
                 ):
                     relogged = True
                     continue
+                if self.last_error_transient:
+                    raise KepcoApiError(
+                        self.last_error or "KEPCO is temporarily unavailable"
+                    )
                 raise KepcoAuthError("KEPCO session expired; authentication failed")
-            response.raise_for_status()
-            payload = json.loads(response.text)
+            if response.status_code >= 400:
+                raise KepcoApiError(f"KEPCO API returned HTTP {response.status_code}")
+            try:
+                payload = json.loads(response.text)
+            except ValueError as err:
+                raise KepcoApiError(
+                    "KEPCO API returned a non-JSON response "
+                    f"(HTTP {response.status_code}, "
+                    f"content-type={_content_type(response) or 'unknown'}, "
+                    f"path={urlsplit(str(response.url)).path})"
+                ) from err
             expected = self._custno
             actual = payload.get("SESS_CUSTNO") if isinstance(payload, dict) else None
             if not expected or actual is None or str(actual) == expected:
