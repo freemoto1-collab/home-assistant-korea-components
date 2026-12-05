@@ -4,7 +4,9 @@
       "medical_facility": {
         "title": "Select institution",
         "description": "Select the institution to edit.",
-        "data": {"facility": "Select institution"}
+        "data": {
+          "facility": "Select institution"
+        }
       },
       "user": {
         "title": "サービス選択",
@@ -48,7 +50,7 @@
           "username": "ユーザー名",
           "password": "パスワード"
         },
-        "description": "Sign in with the account used on the KEPCO Power Planner website to retrieve electricity usage and billing data.",
+        "description": "Sign in with the account used on the KEPCO Power Planner website to retrieve electricity usage and billing data. If pp.kepco.co.kr is under maintenance, setup still completes and data is fetched from online.kepco.co.kr.",
         "data_description": {
           "username": "Your KEPCO Power Planner login ID.",
           "password": "Your KEPCO Power Planner password."
@@ -375,7 +377,7 @@
           "institution_type": "Choose animal hospitals or animal pharmacies.",
           "search_method": "Road-name address is the default search method.",
           "road_address": "Address text to match, such as 서울특별시 중구 세종대로.",
-          "municipality_code": "Seven-digit open municipality code. Consult the API's municipality-code reference. [Administrative codes](https://www.code.go.kr/etc/codeFullDown.do) (not a legal-dong code).",
+          "municipality_code": "Seven-digit open municipality code. Consult the API's municipality-code reference. [Administrative codes]({code_url}) (not a legal-dong code).",
           "scan_interval_minutes": "1–1440 minutes, default 60. Resumes from the last successful fetch after restart; reload/settings changes fetch immediately."
         }
       },
@@ -589,7 +591,9 @@
       "medical_facility_options": {
         "title": "Select institution",
         "description": "Select the institution to edit.",
-        "data": {"facility": "Select institution"}
+        "data": {
+          "facility": "Select institution"
+        }
       },
       "init": {
         "title": "オプション",
@@ -641,6 +645,22 @@
           "naver_query": "Enter a query to select from up to 10 candidates. Refine with an address or use a place URL when missing.",
           "naver_place_url": "Paste the matching Naver Map place URL or numeric ID. Blank disables Naver. Access restrictions are reported; no cookies or CAPTCHA bypass are used.",
           "scan_interval_minutes": "1–1440 minutes, default 60. Resumes from the last successful fetch after restart; reload/settings changes fetch immediately."
+        }
+      },
+      "kepco_options": {
+        "title": "KEPCO 設定",
+        "description": "リアルタイム使用量・予想料金・アカウント情報を取得する間隔を設定します。",
+        "data": {
+          "scan_interval_minutes": "更新間隔（分）",
+          "online_realtime": "KEPCO:ON を毎回取得",
+          "online_username": "KEPCO:ON ID(任意)",
+          "online_password": "KEPCO:ON パスワード(任意)"
+        },
+        "data_description": {
+          "scan_interval_minutes": "5〜1440分、既定は5分。保存するとリロードなしで即時反映されます。",
+          "online_realtime": "オンにすると更新ごとに online.kepco.co.kr も取得し、時間単位の旧サービスより新しい使用量を反映します（リクエスト増）。オフは旧サービス障害時のみ取得します。",
+          "online_username": "online.kepco.co.kr の ID。空欄の場合は項目の ID を使用します。",
+          "online_password": "online.kepco.co.kr のパスワード。空欄の場合は項目のパスワードを使用します。"
         }
       }
     },

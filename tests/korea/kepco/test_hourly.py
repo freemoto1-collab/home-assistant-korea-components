@@ -6,13 +6,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from curl_cffi import AsyncSession
 
+from custom_components.korea_incubator.kepco import statistics as stats
 from custom_components.korea_incubator.kepco.api import (
     KST,
     KepcoApiClient,
     parse_hourly_details,
 )
 from custom_components.korea_incubator.kepco.device import KepcoDevice
-from custom_components.korea_incubator.kepco import statistics as stats
 
 DAY = date(2026, 11, 24)
 
@@ -100,9 +100,12 @@ async def test_import_overwrites_same_hours_idempotently():
         {"start": t0 + timedelta(hours=1), "usage": 2.0, "export": 0.5},
     ]
     calls = []
-    with patch.object(stats, "_base_sum", AsyncMock(return_value=5.0)), patch(
-        "homeassistant.components.recorder.statistics.async_add_external_statistics",
-        side_effect=lambda hass, meta, data: calls.append((meta, list(data))),
+    with (
+        patch.object(stats, "_base_sum", AsyncMock(return_value=5.0)),
+        patch(
+            "homeassistant.components.recorder.statistics.async_add_external_statistics",
+            side_effect=lambda hass, meta, data: calls.append((meta, list(data))),
+        ),
     ):
         await stats.async_import_hourly(MagicMock(), "kepco_x", "한전", points)
         await stats.async_import_hourly(MagicMock(), "kepco_x", "한전", points)
@@ -124,8 +127,11 @@ async def test_late_hour_filled_on_later_poll():
     second = parse_hourly_details(DAY, payload([(0.4, 0), (0.3, 0)]))
     assert [p["usage"] for p in first] == [0.0, 0.3]
     assert [p["usage"] for p in second] == [0.4, 0.3]
-    assert [p["start"] for p in second][0] == t0
-    assert [r["sum"] for r in stats.build_rows([(p["start"], p["usage"]) for p in second], 0)] == [0.4, 0.7]
+    assert second[0]["start"] == t0
+    assert [
+        r["sum"]
+        for r in stats.build_rows([(p["start"], p["usage"]) for p in second], 0)
+    ] == [0.4, 0.7]
 
 
 @pytest.fixture
@@ -175,7 +181,11 @@ def test_mean_fields_falls_back_to_has_mean_on_old_ha():
     real_import = builtins.__import__
 
     def fake(name, globals=None, locals=None, fromlist=(), level=0):
-        if name == "homeassistant.components.recorder.models" and fromlist and "StatisticMeanType" in fromlist:
+        if (
+            name == "homeassistant.components.recorder.models"
+            and fromlist
+            and "StatisticMeanType" in fromlist
+        ):
             raise ImportError("old HA")
         return real_import(name, globals, locals, fromlist, level)
 
@@ -187,10 +197,15 @@ async def test_import_metadata_has_mean_type_none():
     from homeassistant.components.recorder.models import StatisticMeanType
 
     calls = []
-    points = [{"start": datetime(2026, 11, 24, 0, tzinfo=KST), "usage": 1.0, "export": 0.0}]
-    with patch.object(stats, "_base_sum", AsyncMock(return_value=0.0)), patch(
-        "homeassistant.components.recorder.statistics.async_add_external_statistics",
-        side_effect=lambda hass, meta, data: calls.append(meta),
+    points = [
+        {"start": datetime(2026, 11, 24, 0, tzinfo=KST), "usage": 1.0, "export": 0.0}
+    ]
+    with (
+        patch.object(stats, "_base_sum", AsyncMock(return_value=0.0)),
+        patch(
+            "homeassistant.components.recorder.statistics.async_add_external_statistics",
+            side_effect=lambda hass, meta, data: calls.append(meta),
+        ),
     ):
         await stats.async_import_hourly(MagicMock(), "kepco_x", "한전", points)
     assert all(m["mean_type"] == StatisticMeanType.NONE for m in calls)

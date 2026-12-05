@@ -17,8 +17,8 @@ from custom_components.korea_incubator.cj_one_delivery.api import (
 
 def test_live_response_fields_are_normalized_into_attributes() -> None:
     row = {
-        "TRSPBILLNUM": "522447137781",
-        "OGNTRSPBILLNUM": "522447137781",
+        "TRSPBILLNUM": "100000000001",
+        "OGNTRSPBILLNUM": "100000000001",
         "SCNDIVNM": "배달출발",
         "SCNDIVCD": "82",
         "SKUNM": "테스트 상품",
@@ -32,9 +32,9 @@ def test_live_response_fields_are_normalized_into_attributes() -> None:
         "PAYREQDVYN": "Y",
     }
     detail = {
-        "TRSPBILLNUM": "522447137781",
-        "SNDPRSNTELNUM": "032-572-****",
-        "RCVRTELNUM": "010-2367-****",
+        "TRSPBILLNUM": "100000000001",
+        "SNDPRSNTELNUM": "02-000-****",
+        "RCVRTELNUM": "010-0000-****",
         "FAREDIV": "03",
         "TOT_FARE": "1750",
         "REACPTYN": "Y",
@@ -64,7 +64,7 @@ def test_live_response_fields_are_normalized_into_attributes() -> None:
                 "WRKHR": "042848",
                 "BRANNM": "안성MPHub",
                 "VHCNUM": "서울88아8731",
-                "MBAGTRSPBILLNUM": "795317331843",
+                "MBAGTRSPBILLNUM": "100000000002",
             },
         ],
     }
@@ -73,8 +73,8 @@ def test_live_response_fields_are_normalized_into_attributes() -> None:
 
     assert status.status_code == "82"
     assert status.status_message == "배송 출발하였습니다."
-    assert status.sender_phone == "032-572-****"
-    assert status.receiver_phone == "010-2367-****"
+    assert status.sender_phone == "02-000-****"
+    assert status.receiver_phone == "010-0000-****"
     assert status.receiver_area == "이태원동"
     assert status.registered_at == "2026-08-06 00:20:44.0"
     assert status.courier_name == "홍길동"
@@ -97,7 +97,7 @@ def test_live_response_fields_are_normalized_into_attributes() -> None:
     assert status.tracking_history[0]["수령인 관계"] == "본인"
     assert status.tracking_history[0]["기사사번"] == "712234"
     assert status.tracking_history[1]["차량번호"] == "서울88아8731"
-    assert status.tracking_history[1]["행낭운송장번호"] == "795317331843"
+    assert status.tracking_history[1]["행낭운송장번호"] == "100000000002"
 
 
 def _row(tracking_number: str, status_code: str, scan_time: str) -> dict:

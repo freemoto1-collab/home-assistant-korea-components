@@ -6,13 +6,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.korea_incubator.kepco.api import KepcoApiClient
+from custom_components.korea_incubator.kepco.api import KepcoApiClient, mask_custno
 from custom_components.korea_incubator.kepco.device import KepcoDevice
 from custom_components.korea_incubator.kepco.exceptions import (
     KepcoCustomerMismatchError,
 )
 from custom_components.korea_incubator.sensor import KepcoHourlySensor, KoreaSensor
-from custom_components.korea_incubator.kepco.api import mask_custno
 
 A = "1111114372"  # 로그인 아이디와 같은 기본 고객번호, 잉여량 있음
 B = "2222224381"  # 두 번째 고객번호, 잉여량 없음
@@ -145,8 +144,15 @@ async def test_customer_sensor_shows_own_masked_number():
     await dev_b.async_update()
     coordinator = MagicMock(data=dev_b.data)
     sensor = KoreaSensor(
-        coordinator, dev_b, "usage_info", "SESS_CUSTNO", "고객번호",
-        None, None, None, value_transform=mask_custno,
+        coordinator,
+        dev_b,
+        "usage_info",
+        "SESS_CUSTNO",
+        "고객번호",
+        None,
+        None,
+        None,
+        value_transform=mask_custno,
     )
     assert sensor.native_value == "******4381"
     export = KepcoHourlySensor(coordinator, dev_b, "export", "최근 집계 시간 잉여량")

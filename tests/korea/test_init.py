@@ -1,9 +1,12 @@
 """Test Korea integration initialization and setup."""
 
+from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.korea_incubator import (
     PLATFORM_MAP,
@@ -41,6 +44,7 @@ class TestKoreaIntegrationSetup:
         entry = MagicMock(spec=ConfigEntry)
         entry.entry_id = "test_kepco_entry"
         entry.data = kepco_config_data
+        entry.options = {}
         return entry
 
     @pytest.fixture
@@ -158,11 +162,14 @@ class TestKoreaIntegrationSetup:
         """Safety Alert delegates to its multi-region lifecycle."""
         with patch(
             "custom_components.korea_incubator.safety_alert.group.setup_group",
-            new_callable=AsyncMock, return_value=True,
+            new_callable=AsyncMock,
+            return_value=True,
         ) as setup:
             result = await async_setup_entry(mock_hass, mock_entry_safety_alert)
             assert result is True
-            setup.assert_awaited_once_with(mock_hass, mock_entry_safety_alert, PLATFORM_MAP["safety_alert"])
+            setup.assert_awaited_once_with(
+                mock_hass, mock_entry_safety_alert, PLATFORM_MAP["safety_alert"]
+            )
 
     @pytest.mark.asyncio
     async def test_setup_unknown_service(self, mock_hass):
@@ -194,7 +201,9 @@ class TestKoreaIntegrationSetup:
                 mock_device.async_close_session.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_setup_kepco_login_false_stops_fetch(self, mock_hass, mock_entry_kepco):
+    async def test_setup_kepco_login_false_stops_fetch(
+        self, mock_hass, mock_entry_kepco
+    ):
         """A rejected login must close the session without fetching usage."""
         with patch(
             "custom_components.korea_incubator.KepcoDevice"
@@ -212,25 +221,51 @@ class TestKoreaIntegrationSetup:
             mock_hass.config_entries.async_forward_entry_setups.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_setup_kepco_maintenance_retries(self, mock_hass, mock_entry_kepco):
-        """A maintenance response schedules another setup attempt and closes transport."""
-        from homeassistant.exceptions import ConfigEntryNotReady
-
+    async def test_setup_kepco_maintenance_enters_degraded_mode(
+        self, mock_hass, mock_entry_kepco
+    ):
+        """A maintenance response loads KEPCO in degraded mode and fetches online data."""
         with patch(
             "custom_components.korea_incubator.KepcoDevice"
         ) as mock_device_class:
             device = AsyncMock()
+            device.data = {}
             device.api_client.async_login.return_value = False
             device.api_client.last_error = "KEPCO service is under maintenance"
             device.api_client.last_error_transient = True
             mock_device_class.return_value = device
 
-            with pytest.raises(ConfigEntryNotReady, match="maintenance"):
-                await async_setup_entry(mock_hass, mock_entry_kepco)
+            result = await async_setup_entry(mock_hass, mock_entry_kepco)
 
+            assert result is True
             device.async_update.assert_not_awaited()
+            device.async_refresh_online.assert_awaited_once()
+            device.async_close_session.assert_not_awaited()
+            mock_hass.config_entries.async_forward_entry_setups.assert_awaited_once_with(
+                mock_entry_kepco, PLATFORM_MAP["kepco"]
+            )
+            entry_store = mock_hass.data[DOMAIN][mock_entry_kepco.entry_id]
+            assert "webhook_id" not in entry_store
+            entry_store[
+                "coordinator"
+            ].async_config_entry_first_refresh.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_setup_kepco_initial_update_failure_retries_later(
+        self, mock_hass, mock_entry_kepco
+    ):
+        """Legacy and online both failing at setup must retry, not fail permanently."""
+        with patch(
+            "custom_components.korea_incubator.KepcoDevice"
+        ) as mock_device_class:
+            device = AsyncMock()
+            device.api_client.async_login.return_value = True
+            device.async_update.side_effect = UpdateFailed("both sources down")
+            mock_device_class.return_value = device
+
+            with pytest.raises(ConfigEntryNotReady):
+                await async_setup_entry(mock_hass, mock_entry_kepco)
             device.async_close_session.assert_awaited_once()
-            mock_hass.config_entries.async_forward_entry_setups.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_unload_entry_success(self, mock_hass, mock_entry_kepco):
@@ -350,3 +385,33 @@ class TestKoreaIntegrationData:
         from custom_components.korea_incubator.const import ENERGY_KILO_WATT_HOUR
 
         assert ENERGY_KILO_WATT_HOUR == "kWh"
+
+
+@pytest.mark.asyncio
+async def test_kepco_options_update_applies_interval_without_reload():
+    """Changing the KEPCO interval updates the coordinator in place."""
+
+    from custom_components.korea_incubator import _async_kepco_options_updated
+
+    coordinator = MagicMock()
+    coordinator.update_interval = timedelta(minutes=5)
+    coordinator.async_request_refresh = AsyncMock()
+    entry = MagicMock(spec=ConfigEntry)
+    entry.entry_id = "kepco_entry"
+    entry.options = {"scan_interval_minutes": 30}
+    device = MagicMock()
+    device.async_set_online_options = AsyncMock()
+    hass = MagicMock()
+    hass.data = {
+        DOMAIN: {"kepco_entry": {"coordinator": coordinator, "device": device}}
+    }
+
+    await _async_kepco_options_updated(hass, entry)
+    assert coordinator.update_interval == timedelta(minutes=30)
+    coordinator.async_request_refresh.assert_awaited_once()
+
+    # Toggling the online-realtime option reaches the device and refreshes.
+    entry.options = {"scan_interval_minutes": 30, "online_realtime": False}
+    await _async_kepco_options_updated(hass, entry)
+    assert hass.data[DOMAIN]["kepco_entry"]["device"].online_realtime is False
+    assert coordinator.async_request_refresh.await_count == 2

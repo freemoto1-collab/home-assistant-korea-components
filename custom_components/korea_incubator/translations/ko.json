@@ -6,6 +6,9 @@
         "description": "설정을 변경할 의료기관을 선택하세요.",
         "data": {
           "facility": "의료기관 선택"
+        },
+        "data_description": {
+          "facility": "정보를 조회할 의료기관을 선택하세요."
         }
       },
       "user": {
@@ -50,7 +53,7 @@
           "username": "사용자명",
           "password": "비밀번호"
         },
-        "description": "전기 사용량과 요금 정보를 조회할 한전 파워플래너 계정으로 로그인합니다.",
+        "description": "전기 사용량과 요금 정보를 조회할 한전 파워플래너 계정으로 로그인합니다. pp.kepco.co.kr 점검 중에도 등록되며 online.kepco.co.kr에서 데이터를 가져옵니다.",
         "data_description": {
           "username": "한전 파워플래너 로그인 아이디입니다.",
           "password": "한전 파워플래너 로그인 비밀번호입니다."
@@ -377,7 +380,7 @@
           "institution_type": "동물병원 또는 동물약국을 선택합니다.",
           "search_method": "기본 검색 방법은 도로명주소입니다.",
           "road_address": "예: 서울특별시 중구 세종대로처럼 포함 검색할 주소입니다.",
-          "municipality_code": "7자리 개방자치단체코드입니다. API 참고문서의 개방자치단체코드 표를 확인하세요. [행정표준코드 다운로드](https://www.code.go.kr/etc/codeFullDown.do) (법정동코드와 다름)",
+          "municipality_code": "7자리 개방자치단체코드입니다. API 참고문서의 개방자치단체코드 표를 확인하세요. [행정표준코드 다운로드]({code_url}) (법정동코드와 다름)",
           "scan_interval_minutes": "1~1440분, 기본 60분. 재시작해도 마지막 성공한 조회 시각부터 계산하며, 다시 불러오기/설정 변경은 즉시 조회합니다."
         }
       },
@@ -603,6 +606,9 @@
         "description": "설정을 변경할 의료기관을 선택하세요.",
         "data": {
           "facility": "의료기관 선택"
+        },
+        "data_description": {
+          "facility": "정보를 조회할 의료기관을 선택하세요."
         }
       },
       "init": {
@@ -655,6 +661,22 @@
           "naver_query": "검색어를 입력하면 최대 10개 후보에서 직접 선택합니다. 결과가 없으면 지역·주소를 추가하거나 장소 URL을 입력하세요.",
           "naver_place_url": "동일한 기관의 네이버지도 장소 URL 또는 숫자 ID를 입력하세요. 비우면 연동을 해제합니다. 접근 제한은 오류로 표시하며 쿠키 저장이나 CAPTCHA 우회는 하지 않습니다.",
           "scan_interval_minutes": "1~1440분, 기본 60분. 재시작해도 마지막 성공한 조회 시각부터 계산하며, 다시 불러오기/설정 변경은 즉시 조회합니다."
+        }
+      },
+      "kepco_options": {
+        "title": "한전 설정",
+        "description": "실시간 사용량·예상 요금·계정 정보를 가져오는 주기를 설정합니다.",
+        "data": {
+          "scan_interval_minutes": "갱신 주기(분)",
+          "online_realtime": "한전:ON 실시간 조회 병행",
+          "online_username": "한전:ON 아이디(선택)",
+          "online_password": "한전:ON 비밀번호(선택)"
+        },
+        "data_description": {
+          "scan_interval_minutes": "5–1440분, 기본 5분. 저장하면 재시작 없이 바로 적용됩니다.",
+          "online_realtime": "켜면 매 갱신마다 online.kepco.co.kr도 조회해 시간 단위 구 서비스보다 최신 사용량을 반영합니다(요청 증가). 끄면 구 서비스 장애 때만 조회합니다.",
+          "online_username": "online.kepco.co.kr 아이디. 비워 두면 항목의 아이디를 사용합니다.",
+          "online_password": "online.kepco.co.kr 비밀번호. 비워 두면 항목의 비밀번호를 사용합니다."
         }
       }
     },

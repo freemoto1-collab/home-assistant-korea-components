@@ -77,7 +77,10 @@ async def async_import_hourly(
     kinds: tuple[str, ...] = ("usage", "export"),
 ) -> None:
     """points: api.async_get_hourly 결과(여러 날 합친 것). 같은 시각은 덮어쓴다."""
-    from homeassistant.components.recorder.models import StatisticData, StatisticMetaData
+    from homeassistant.components.recorder.models import (
+        StatisticData,
+        StatisticMetaData,
+    )
     from homeassistant.components.recorder.statistics import (
         async_add_external_statistics,
     )

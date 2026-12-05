@@ -92,13 +92,17 @@ async def test_login_reselects_customer_each_time():
     session = MagicMock(spec=AsyncSession)
     client = KepcoApiClient(session)
     client.set_customer("2222222222")
-    with patch.object(
-        client,
-        "async_get_session_and_rsa_key",
-        AsyncMock(return_value=("a", "10001", "sid")),
-    ), patch("custom_components.korea_incubator.kepco.api.RSAKey") as rsa, patch.object(
-        client, "_select_customer", AsyncMock(return_value=True)
-    ) as select:
+    with (
+        patch.object(
+            client,
+            "async_get_session_and_rsa_key",
+            AsyncMock(return_value=("a", "10001", "sid")),
+        ),
+        patch("custom_components.korea_incubator.kepco.api.RSAKey") as rsa,
+        patch.object(
+            client, "_select_customer", AsyncMock(return_value=True)
+        ) as select,
+    ):
         rsa.return_value.encrypt.return_value = "ff"
         session.post = AsyncMock(
             return_value=resp(url="https://pp.kepco.co.kr:8030/confirmInfo.do")
@@ -162,7 +166,9 @@ def test_sensor_exposes_hourly_values_and_interval_attributes():
             "today_export": 0.251,
         }
     }
-    sensor = KepcoHourlySensor(coordinator, make_device(), "export", "최근 집계 시간 잉여량")
+    sensor = KepcoHourlySensor(
+        coordinator, make_device(), "export", "최근 집계 시간 잉여량"
+    )
     assert sensor.native_value == 0.246
     assert sensor.extra_state_attributes["집계 구간 시작"].startswith("2026-11-24T09")
     assert sensor.unique_id.endswith("hourly_export")
@@ -223,9 +229,12 @@ def client_with(customers):
 
 async def test_flow_single_customer_unchanged():
     flow = make_flow()
-    with fake_session(), patch(
-        "custom_components.korea_incubator.config_flow.KepcoApiClient",
-        return_value=client_with(["1111111111"]),
+    with (
+        fake_session(),
+        patch(
+            "custom_components.korea_incubator.config_flow.KepcoApiClient",
+            return_value=client_with(["1111111111"]),
+        ),
     ):
         result = await flow.async_step_kepco(
             {"username": "1111111111", "password": "p"}
@@ -238,9 +247,12 @@ async def test_flow_single_customer_unchanged():
 
 async def test_flow_multiple_customers_asks_and_creates_per_customer_entry():
     flow = make_flow()
-    with fake_session(), patch(
-        "custom_components.korea_incubator.config_flow.KepcoApiClient",
-        return_value=client_with(["1111111111", "2222222222"]),
+    with (
+        fake_session(),
+        patch(
+            "custom_components.korea_incubator.config_flow.KepcoApiClient",
+            return_value=client_with(["1111111111", "2222222222"]),
+        ),
     ):
         form = await flow.async_step_kepco({"username": "1111111111", "password": "p"})
     assert form["type"] == "form" and form["step_id"] == "kepco_customer"

@@ -25,12 +25,18 @@ def make_device(has_export=False):
 
 async def run_sensor_setup(device):
     hass = MagicMock()
-    hass.data = {DOMAIN: {"entry1": {"coordinator": MagicMock(data={}), "device": device}}}
+    hass.data = {
+        DOMAIN: {"entry1": {"coordinator": MagicMock(data={}), "device": device}}
+    }
     entry = MagicMock(entry_id="entry1", data={"service": "kepco"})
     added = []
     registry = MagicMock()
-    registry.async_get_entity_id.side_effect = lambda domain, platform, uid: f"sensor.{uid}"
-    with patch("custom_components.korea_incubator.sensor.er.async_get", return_value=registry):
+    registry.async_get_entity_id.side_effect = lambda domain, platform, uid: (
+        f"sensor.{uid}"
+    )
+    with patch(
+        "custom_components.korea_incubator.sensor.er.async_get", return_value=registry
+    ):
         await async_setup_entry(hass, entry, lambda ents, *a, **k: added.extend(ents))
     return {e._attr_name for e in added}, registry
 
@@ -40,7 +46,9 @@ async def test_no_export_means_no_export_sensors_and_cleanup():
     assert not names & EXPORT_NAMES
     assert "최근 집계 시간 사용량" in names
     removed = {c.args[0] for c in registry.async_remove.call_args_list}
-    assert len(removed) == 2 and all(r.endswith(("hourly_export", "hourly_today_export")) for r in removed)
+    assert len(removed) == 2 and all(
+        r.endswith(("hourly_export", "hourly_today_export")) for r in removed
+    )
 
 
 async def test_export_customer_keeps_export_sensors():
@@ -76,11 +84,16 @@ async def test_stats_skip_export_when_no_export():
     t0 = datetime(2026, 11, 24, 0, tzinfo=KST)
     points = [{"start": t0, "usage": 1.0, "export": 0.0}]
     calls = []
-    with patch.object(stats, "_base_sum", AsyncMock(return_value=0.0)), patch(
-        "homeassistant.components.recorder.statistics.async_add_external_statistics",
-        side_effect=lambda hass, meta, data: calls.append(meta["statistic_id"]),
+    with (
+        patch.object(stats, "_base_sum", AsyncMock(return_value=0.0)),
+        patch(
+            "homeassistant.components.recorder.statistics.async_add_external_statistics",
+            side_effect=lambda hass, meta, data: calls.append(meta["statistic_id"]),
+        ),
     ):
-        await stats.async_import_hourly(MagicMock(), "kepco_x", "한전", points, kinds=("usage",))
+        await stats.async_import_hourly(
+            MagicMock(), "kepco_x", "한전", points, kinds=("usage",)
+        )
     assert calls == ["korea_incubator:kepco_x_hourly_usage"]
 
 
@@ -91,11 +104,13 @@ async def test_setup_persists_flag_and_reloads_on_first_export(kepco_config_data
     entry = MagicMock(entry_id="e1", data=dict(kepco_config_data), title="한전")
     coordinator = MagicMock()
     coordinator.async_config_entry_first_refresh = AsyncMock()
-    with patch("custom_components.korea_incubator.KepcoDevice") as cls, patch(
-        "custom_components.korea_incubator.curl_cffi.AsyncSession"
-    ), patch(
-        "custom_components.korea_incubator.DataUpdateCoordinator",
-        return_value=coordinator,
+    with (
+        patch("custom_components.korea_incubator.KepcoDevice") as cls,
+        patch("custom_components.korea_incubator.curl_cffi.AsyncSession"),
+        patch(
+            "custom_components.korea_incubator.DataUpdateCoordinator",
+            return_value=coordinator,
+        ),
     ):
         device = AsyncMock()
         device.has_export = False

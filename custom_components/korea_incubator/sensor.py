@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from .entity_reconfigure import reconcile_entities
+from collections.abc import Callable
 from datetime import datetime
-from typing import Dict, Any, Optional, Union, Callable
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -11,16 +11,17 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
     DataUpdateCoordinator,
 )
 
 from .arisu.device import ArisuDevice
-from .const import DOMAIN, ENERGY_KILO_WATT_HOUR, CURRENCY_KRW
+from .const import CURRENCY_KRW, DOMAIN, ENERGY_KILO_WATT_HOUR
+from .entity_reconfigure import reconcile_entities
 from .gasapp.device import GasAppDevice
 from .gasapp.format import parse_charge_amount
 from .goodsflow.device import GoodsFlowDevice
@@ -31,14 +32,14 @@ from .safety_alert.device import SafetyAlertDevice
 from .utils import get_value_from_path, parse_date_value
 
 # Device type union for type hints
-DeviceType = Union[
-    KepcoDevice,
-    GasAppDevice,
-    SafetyAlertDevice,
-    GoodsFlowDevice,
-    ArisuDevice,
-    KakaoMapDevice,
-]
+DeviceType = (
+    KepcoDevice
+    | GasAppDevice
+    | SafetyAlertDevice
+    | GoodsFlowDevice
+    | ArisuDevice
+    | KakaoMapDevice
+)
 
 
 def _remove_reindexed_gasapp_entities(
@@ -60,13 +61,10 @@ def _remove_reindexed_gasapp_entities(
 
     prefix = f"korea_{device.unique_id}_current_bill_history["
     for entity_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
-        if (
-            entity_entry.platform == DOMAIN
-            and entity_entry.unique_id.startswith(prefix)
+        if entity_entry.platform == DOMAIN and entity_entry.unique_id.startswith(
+            prefix
         ):
             registry.async_remove(entity_entry.entity_id)
-
-
 
 
 def _remove_registry_entities(hass: HomeAssistant, unique_ids: list[str]) -> None:
@@ -85,14 +83,16 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     """Set up Korea sensors from a config entry."""
-    data: Dict[str, Any] = hass.data[DOMAIN][entry.entry_id]
+    data: dict[str, Any] = hass.data[DOMAIN][entry.entry_id]
     service: str = entry.data.get("service")
     if entry.data.get("medical_group"):
         from .animal_medical.group import setup_platform
+
         setup_platform(hass, entry, async_add_entities, "sensor")
         return
     if service == "safety_alert" and entry.data.get("grouped"):
         from .safety_alert.group import setup_platform
+
         await setup_platform(hass, entry, async_add_entities, async_setup_entry)
         return
 
@@ -103,10 +103,15 @@ async def async_setup_entry(
         return
 
     if service == "animal_medical":
+        from .animal_medical.compact_sensor import setup_compact_sensors
         from .animal_medical.sensor import AnimalMedicalSensor
 
-        from .animal_medical.compact_sensor import setup_compact_sensors
-        setup_compact_sensors(hass, entry, async_add_entities, AnimalMedicalSensor(data["coordinator"], dict(entry.data)))
+        setup_compact_sensors(
+            hass,
+            entry,
+            async_add_entities,
+            AnimalMedicalSensor(data["coordinator"], dict(entry.data)),
+        )
         return
 
     if service == "dh_lottery":
@@ -114,8 +119,8 @@ async def async_setup_entry(
             LotteryBalanceSensor,
             LotteryHistorySensor,
             LotteryLatestPurchasedGamesSensor,
-            Lotto645WinningNumbersSensor,
             LotteryWinningNumbersSensor,
+            Lotto645WinningNumbersSensor,
         )
 
         coordinator = data["coordinator"]
@@ -126,12 +131,39 @@ async def async_setup_entry(
                 Lotto645WinningNumbersSensor(coordinator),
                 LotteryLatestPurchasedGamesSensor(coordinator, "pension"),
                 LotteryLatestPurchasedGamesSensor(coordinator, "lotto"),
-                LotteryHistorySensor(coordinator, "purchases", "연금복권 720+ 구매내역", "mdi:ticket-confirmation-outline"),
-                LotteryHistorySensor(coordinator, "wins", "연금복권 720+ 당첨내역", "mdi:trophy-outline"),
-                LotteryHistorySensor(coordinator, "high_prizes", "연금복권 720+ 고액 당첨내역", "mdi:cash-multiple"),
-                LotteryHistorySensor(coordinator, "lotto_purchases", "로또 6/45 구매내역", "mdi:ticket-confirmation-outline"),
-                LotteryHistorySensor(coordinator, "lotto_wins", "로또 6/45 당첨내역", "mdi:trophy-outline"),
-                LotteryHistorySensor(coordinator, "lotto_high_prizes", "로또 6/45 고액 당첨내역", "mdi:cash-multiple"),
+                LotteryHistorySensor(
+                    coordinator,
+                    "purchases",
+                    "연금복권 720+ 구매내역",
+                    "mdi:ticket-confirmation-outline",
+                ),
+                LotteryHistorySensor(
+                    coordinator, "wins", "연금복권 720+ 당첨내역", "mdi:trophy-outline"
+                ),
+                LotteryHistorySensor(
+                    coordinator,
+                    "high_prizes",
+                    "연금복권 720+ 고액 당첨내역",
+                    "mdi:cash-multiple",
+                ),
+                LotteryHistorySensor(
+                    coordinator,
+                    "lotto_purchases",
+                    "로또 6/45 구매내역",
+                    "mdi:ticket-confirmation-outline",
+                ),
+                LotteryHistorySensor(
+                    coordinator,
+                    "lotto_wins",
+                    "로또 6/45 당첨내역",
+                    "mdi:trophy-outline",
+                ),
+                LotteryHistorySensor(
+                    coordinator,
+                    "lotto_high_prizes",
+                    "로또 6/45 고액 당첨내역",
+                    "mdi:cash-multiple",
+                ),
             ]
         )
 
@@ -288,18 +320,52 @@ async def async_setup_entry(
                 ENERGY_KILO_WATT_HOUR,
                 SensorStateClass.TOTAL,
             ),
-            # 시간별 조회 기반(한전 표의 'N시' 구간 값)
-            KepcoHourlySensor(
-                coordinator, device, "usage", "최근 집계 시간 사용량"
+            KoreaSensor(
+                coordinator,
+                device,
+                "power_planner",
+                "MORNING_RATE",
+                "오전 사용량 비율",
+                None,
+                "%",
+                SensorStateClass.MEASUREMENT,
             ),
+            KoreaSensor(
+                coordinator,
+                device,
+                "power_planner",
+                "AFTERNOON_RATE",
+                "오후 사용량 비율",
+                None,
+                "%",
+                SensorStateClass.MEASUREMENT,
+            ),
+            KoreaSensor(
+                coordinator,
+                device,
+                "power_planner",
+                "EVENING_RATE",
+                "저녁 사용량 비율",
+                None,
+                "%",
+                SensorStateClass.MEASUREMENT,
+            ),
+            KoreaSensor(
+                coordinator,
+                device,
+                "power_planner",
+                "NIGHT_RATE",
+                "심야 사용량 비율",
+                None,
+                "%",
+                SensorStateClass.MEASUREMENT,
+            ),
+            # 시간별 조회 기반(한전 표의 'N시' 구간 값)
+            KepcoHourlySensor(coordinator, device, "usage", "최근 집계 시간 사용량"),
         ]
         export_sensors = [
-            KepcoHourlySensor(
-                coordinator, device, "export", "최근 집계 시간 잉여량"
-            ),
-            KepcoHourlySensor(
-                coordinator, device, "today_export", "오늘 잉여량 누계"
-            ),
+            KepcoHourlySensor(coordinator, device, "export", "최근 집계 시간 잉여량"),
+            KepcoHourlySensor(coordinator, device, "today_export", "오늘 잉여량 누계"),
         ]
         if getattr(device, "has_export", False) is True:
             entities += export_sensors
@@ -474,7 +540,9 @@ async def async_setup_entry(
                 None,
                 None,
                 None,
-                value_transform=lambda value: value if len(str(value)) < 250 else "전체",
+                value_transform=lambda value: (
+                    value if len(str(value)) < 250 else "전체"
+                ),
                 default_value="없음",
             ),
             KoreaSensor(
@@ -1083,8 +1151,8 @@ async def async_setup_entry(
         ]
         async_add_entities(entities)
     elif service == "transit":
-        from .transit.sensor import SubwayArrivalSensor, BusArrivalSensor
-        from .transit.device import subway_device, bus_stop_device
+        from .transit.device import bus_stop_device, subway_device
+        from .transit.sensor import BusArrivalSensor, SubwayArrivalSensor
 
         for station, coord in data.get("subway_coords", {}).items():
             for item in data.get("subway_items", []):
@@ -1126,7 +1194,7 @@ async def async_setup_entry(
         async_add_entities(entities)
 
     elif service == "school":
-        from .school.sensor import SchoolLunchSensor, SchoolInfoSensor
+        from .school.sensor import SchoolInfoSensor, SchoolLunchSensor
 
         entities = [
             SchoolLunchSensor(data["coordinator"], entry),
@@ -1135,21 +1203,18 @@ async def async_setup_entry(
         async_add_entities(entities)
 
     elif service == "disaster":
-        from .disaster.sensor import DisasterMessageSensor, DisasterCountSensor
+        from .disaster.sensor import DisasterCountSensor, DisasterMessageSensor
+
         region = data.get("region", "")
         c = data["coordinator"]
         entities = [DisasterMessageSensor(c, region), DisasterCountSensor(c, region)]
         async_add_entities(entities)
 
     elif service == "pharmacy":
-        from .pharmacy.sensor import PharmacySensor
         from .animal_medical.compact_sensor import setup_compact_sensors
+        from .pharmacy.sensor import PharmacySensor
 
-        entities = [
-            PharmacySensor(
-                data["coordinator"], entry.data
-            )
-        ]
+        entities = [PharmacySensor(data["coordinator"], entry.data)]
         setup_compact_sensors(hass, entry, async_add_entities, entities[0])
 
     elif service == "airkorea":
@@ -1179,15 +1244,15 @@ class KoreaSensor(CoordinatorEntity, SensorEntity):
         self,
         coordinator: DataUpdateCoordinator,
         device: DeviceType,
-        data_key: Optional[str],
-        value_key: Optional[str],
+        data_key: str | None,
+        value_key: str | None,
         name: str,
-        device_class: Optional[SensorDeviceClass],
-        unit: Optional[str],
-        state_class: Optional[SensorStateClass],
-        icon: Optional[str] = None,
-        value_translation: Optional[Callable[[Any], Any]] = None,
-        value_transform: Optional[Callable[[Any], Any]] = None,
+        device_class: SensorDeviceClass | None,
+        unit: str | None,
+        state_class: SensorStateClass | None,
+        icon: str | None = None,
+        value_translation: Callable[[Any], Any] | None = None,
+        value_transform: Callable[[Any], Any] | None = None,
         default_value: Any = None,
     ) -> None:
         """Initialize the Korea sensor."""
@@ -1195,14 +1260,14 @@ class KoreaSensor(CoordinatorEntity, SensorEntity):
         self._device: DeviceType = device
         self._data_key: str = data_key
         self._value_key: str = value_key
-        self._value_translation: Optional[Callable[[Any], Any]] = value_translation
-        self._value_transform: Optional[Callable[[Any], Any]] = value_transform
+        self._value_translation: Callable[[Any], Any] | None = value_translation
+        self._value_transform: Callable[[Any], Any] | None = value_transform
         self._default_value = default_value
         self._attr_name: str = name
-        self._attr_device_class: Optional[SensorDeviceClass] = device_class
-        self._attr_native_unit_of_measurement: Optional[str] = unit
-        self._attr_state_class: Optional[SensorStateClass] = state_class
-        self._attr_icon: Optional[str] = icon
+        self._attr_device_class: SensorDeviceClass | None = device_class
+        self._attr_native_unit_of_measurement: str | None = unit
+        self._attr_state_class: SensorStateClass | None = state_class
+        self._attr_icon: str | None = icon
         self._attr_unique_id: str = (
             f"korea_{device.unique_id}_{data_key}_{value_key.replace('.', '_')}"
         )
@@ -1227,9 +1292,7 @@ class KoreaSensor(CoordinatorEntity, SensorEntity):
             # Apply custom value translation if provided
             return self._value_translation(self.coordinator.data)
 
-        data_source: Optional[Dict[str, Any]] = self.coordinator.data.get(
-            self._data_key
-        )
+        data_source: dict[str, Any] | None = self.coordinator.data.get(self._data_key)
         if not data_source:
             return self._default_value
 
@@ -1279,17 +1342,18 @@ class KoreaSensor(CoordinatorEntity, SensorEntity):
                             return int(numeric_str)
                         except ValueError:
                             return None
-            elif self._attr_device_class == SensorDeviceClass.DURATION:
+            elif self._attr_device_class == SensorDeviceClass.DURATION and isinstance(
+                raw_value, str
+            ):
                 # Extract numeric value from strings like "28분"
-                if isinstance(raw_value, str):
-                    import re
+                import re
 
-                    numeric_match = re.search(r"\d+", raw_value)
-                    if numeric_match:
-                        try:
-                            return int(numeric_match.group())
-                        except ValueError:
-                            return None
+                numeric_match = re.search(r"\d+", raw_value)
+                if numeric_match:
+                    try:
+                        return int(numeric_match.group())
+                    except ValueError:
+                        return None
 
         return raw_value
 
@@ -1308,6 +1372,11 @@ class KepcoHourlySensor(KoreaSensor):
             ENERGY_KILO_WATT_HOUR,
             None,
         )
+
+    @property
+    def available(self) -> bool:
+        """Hourly data has no online fallback: unavailable while legacy is down."""
+        return super().available and self._device.legacy_available
 
     @property
     def extra_state_attributes(self) -> dict:

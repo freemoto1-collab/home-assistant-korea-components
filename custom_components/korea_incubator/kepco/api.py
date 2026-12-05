@@ -107,12 +107,12 @@ class KepcoApiClient:
         self.last_error: str | None = None
         self._custno: str | None = None
         self._customers: list[dict] | None = None
+        # True when the last login failure was an upstream outage, not credentials.
+        self.last_error_transient = False
 
     def set_customer(self, custno: str | None):
         """이 클라이언트가 조회할 고객번호(None이면 로그인 시 기본 고객번호)."""
         self._custno = str(custno) if custno else None
-        # True when the last login failure was an upstream outage, not credentials.
-        self.last_error_transient = False
 
     def set_credentials(self, username, password):
         self._username = username
@@ -217,13 +217,10 @@ class KepcoApiClient:
             )
             LOGGER.debug(f"Login response status: {response.status_code}")
             if response.status_code == 200 and "confirmInfo.do" in str(response.url):
-                if self._custno and not await self._select_customer(self._custno):
-                    return False
-                return True
+                # 고객번호를 지정한 항목은 로그인마다 그 번호로 전환해야 한다.
+                return not self._custno or await self._select_customer(self._custno)
             if response.status_code >= 500 or _is_maintenance_page(response):
-                self.last_error = (
-                    f"KEPCO service unavailable during login (HTTP {response.status_code})"
-                )
+                self.last_error = f"KEPCO service unavailable during login (HTTP {response.status_code})"
                 self.last_error_transient = True
             else:
                 self.last_error = f"HTTP {response.status_code}: login rejected"

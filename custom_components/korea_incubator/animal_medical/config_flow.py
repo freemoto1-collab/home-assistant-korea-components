@@ -11,6 +11,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig
 
 from ..const import CONF_ENTRY_TYPE, ENTRY_ANIMAL_MEDICAL
+from ..public_data import configured_data_go_kr_api_key
 from . import CONF_INTERVAL, DEFAULT_INTERVAL, MAX_INTERVAL, MIN_INTERVAL
 from .api import (
     MAX_ROWS,
@@ -19,7 +20,6 @@ from .api import (
     async_fetch_institutions,
 )
 from .kakao_flow import KakaoPlaceFlow
-from ..public_data import configured_data_go_kr_api_key
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -31,6 +31,10 @@ def interval_schema(default=DEFAULT_INTERVAL):
             vol.Coerce(int), vol.Range(min=MIN_INTERVAL, max=MAX_INTERVAL)
         )
     }
+
+
+# Linked from the form text via a placeholder (hassfest forbids URLs in strings).
+MUNICIPALITY_CODE_URL = "https://www.code.go.kr/etc/codeFullDown.do"
 
 
 class AnimalMedicalFlow(KakaoPlaceFlow):
@@ -75,7 +79,10 @@ class AnimalMedicalFlow(KakaoPlaceFlow):
                 }
             ),
             errors=errors or {},
-            description_placeholders={"error": detail},
+            description_placeholders={
+                "error": detail,
+                "code_url": MUNICIPALITY_CODE_URL,
+            },
         )
 
     async def async_step_animal_medical(self, user_input=None):
